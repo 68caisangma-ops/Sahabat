@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --sk-navy: #0A192F;
+    --sk-navy-light: #13294B;
+    --sk-emerald: #059669;
+    --sk-emerald-dark: #047857;
+    --sk-gold: #C89B3C;
+    --sk-surface: #FFFFFF;
+    --sk-canvas: #F4F6F9;
+    --sk-border: rgba(10, 25, 47, 0.08);
+  }
+
+  html {
+    font-family: "Plus Jakarta Sans", "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  html[dir="rtl"] {
+    font-family: "Noto Naskh Arabic", "Plus Jakarta Sans", serif;
+  }
+
+  .font-jawi {
+    font-family: "Noto Naskh Arabic", serif;
+    line-height: 1.9;
+  }
+
+  .font-mono-nums {
+    font-family: "JetBrains Mono", monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Soft Modern Islamic Geometric Background Mesh */
+.sk-islamic-grid {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(5, 150, 105, 0.08), transparent 42%),
+    radial-gradient(circle at 85% 22%, rgba(200, 155, 60, 0.09), transparent 36%);
+}
+
+/* Soft Neumorphic & Glassmorphic Card Surfaces (Single-Elevation Depth) */
+.sk-card {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(10, 25, 47, 0.08);
+  box-shadow: 0 10px 30px -12px rgba(10, 25, 47, 0.08), 0 1px 3px rgba(10, 25, 47, 0.04);
+}
+
+.sk-glass-bar {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-color: rgba(10, 25, 47, 0.08);
+}
+
+.sk-navy-card {
+  background: linear-gradient(145deg, #0A192F 0%, #102A4C 60%, #0D3542 100%);
+  color: #FFFFFF;
+  box-shadow: 0 18px 40px -16px rgba(10, 25, 47, 0.45);
+}
+
+.sk-icon-3d {
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    0 6px 14px -4px rgba(10, 25, 47, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

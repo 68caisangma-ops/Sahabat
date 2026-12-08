@@ -1,0 +1,501 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1 / Global Safety Net: Default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Primitives & RBAC Helpers
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 254 && id.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == '68caisangma@gmail.com';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || (
+        isVerifiedUser()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/admin_roles/$(request.auth.token.email))
+        && get(/databases/$(database)/documents/admin_roles/$(request.auth.token.email)).data.role == 'super_admin'
+      );
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (
+        isVerifiedUser()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/admin_roles/$(request.auth.token.email))
+        && get(/databases/$(database)/documents/admin_roles/$(request.auth.token.email)).data.role in ['admin', 'super_admin']
+      );
+    }
+
+    function isValidTrilingual(obj, maxLen) {
+      return obj is map
+        && obj.keys().hasAll(['th', 'ms', 'jawi'])
+        && obj.keys().hasOnly(['th', 'ms', 'jawi'])
+        && obj.th is string && obj.th.size() <= maxLen
+        && obj.ms is string && obj.ms.size() <= maxLen
+        && obj.jawi is string && obj.jawi.size() <= maxLen;
+    }
+
+    function isValidStringList(arr, maxItems, maxItemLen) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'category', 'role', 'consentContact', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'category', 'role', 'position', 'responsibilities', 'bio', 'consentContact', 'publicContact', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 2000))
+        && data.category in ['super_admin', 'admin', 'committee', 'pemuda', 'member']
+        && data.role in ['super_admin', 'admin', 'member']
+        && (!('position' in data) || isValidTrilingual(data.position, 200))
+        && (!('responsibilities' in data) || isValidTrilingual(data.responsibilities, 600))
+        && (!('bio' in data) || isValidTrilingual(data.bio, 1000))
+        && data.consentContact is bool
+        && (!('publicContact' in data) || (data.publicContact is string && data.publicContact.size() <= 160))
+        && (data.consentContact == true || !('publicContact' in data) || data.publicContact == '')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'fcmToken', 'pushEnabled', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 254
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512))
+        && (!('pushEnabled' in data) || data.pushEnabled is bool)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRole(data, emailId) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'grantedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'grantedByUid', 'grantedByEmail', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email == emailId && isValidEmailId(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'super_admin']
+        && data.grantedByUid is string && isValidId(data.grantedByUid)
+        && (!('grantedByEmail' in data) || (data.grantedByEmail is string && data.grantedByEmail.size() <= 254))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'content', 'category', 'pinned', 'published', 'authorId', 'authorName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'content', 'category', 'imageUrl', 'pinned', 'published', 'authorId', 'authorName', 'createdAt', 'updatedAt'])
+        && isValidTrilingual(data.title, 300)
+        && isValidTrilingual(data.content, 5000)
+        && data.category in ['general', 'community', 'meetings', 'religious', 'emergency', 'pemuda']
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 2000))
+        && data.pinned is bool
+        && data.published is bool
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFinancialTransaction(data) {
+      return data.keys().hasAll(['txCode', 'date', 'type', 'category', 'description', 'amount', 'recordedByUid', 'recordedByName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['txCode', 'date', 'type', 'category', 'description', 'amount', 'recordedByUid', 'recordedByName', 'receiptUrl', 'status', 'voidReason', 'createdAt', 'updatedAt'])
+        && data.txCode is string && data.txCode.size() >= 3 && data.txCode.size() <= 40 && data.txCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.type in ['income', 'expense']
+        && data.category in ['donation', 'zakat_infak', 'pemuda_fund', 'event_expense', 'maintenance', 'welfare', 'other']
+        && isValidTrilingual(data.description, 1000)
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
+        && data.recordedByUid is string && isValidId(data.recordedByUid)
+        && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 120
+        && (!('receiptUrl' in data) || (data.receiptUrl is string && data.receiptUrl.size() <= 2000))
+        && data.status in ['active', 'voided']
+        && (!('voidReason' in data) || (data.voidReason is string && data.voidReason.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarEvent(data) {
+      return data.keys().hasAll(['title', 'description', 'date', 'startTime', 'endTime', 'location', 'category', 'published', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'date', 'startTime', 'endTime', 'location', 'category', 'published', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'])
+        && isValidTrilingual(data.title, 300)
+        && isValidTrilingual(data.description, 3000)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.startTime is string && data.startTime.size() == 5 && data.startTime.matches('^\\d{2}:\\d{2}$')
+        && data.endTime is string && data.endTime.size() == 5 && data.endTime.matches('^\\d{2}:\\d{2}$')
+        && isValidTrilingual(data.location, 300)
+        && data.category in ['pemuda_meeting', 'village_meeting', 'religious', 'volunteer', 'community_project', 'special']
+        && data.published is bool
+        && data.createdByUid is string && isValidId(data.createdByUid)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHistoricalPeriod(data) {
+      return data.keys().hasAll(['order', 'slug', 'eraLabel', 'title', 'approxDate', 'summary', 'explanation', 'historiographyNote', 'sources', 'published', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['order', 'slug', 'eraLabel', 'title', 'approxDate', 'summary', 'explanation', 'historiographyNote', 'keyEventsTh', 'keyEventsMs', 'keyEventsJawi', 'verifiedFiguresTh', 'verifiedFiguresMs', 'verifiedFiguresJawi', 'sources', 'imageUrl', 'published', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.order is number && data.order >= 1 && data.order <= 100
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9_\\-]+$')
+        && isValidTrilingual(data.eraLabel, 200)
+        && isValidTrilingual(data.title, 300)
+        && isValidTrilingual(data.approxDate, 200)
+        && isValidTrilingual(data.summary, 1000)
+        && isValidTrilingual(data.explanation, 5000)
+        && isValidTrilingual(data.historiographyNote, 2000)
+        && (!('keyEventsTh' in data) || isValidStringList(data.keyEventsTh, 12, 400))
+        && (!('keyEventsMs' in data) || isValidStringList(data.keyEventsMs, 12, 400))
+        && (!('keyEventsJawi' in data) || isValidStringList(data.keyEventsJawi, 12, 400))
+        && (!('verifiedFiguresTh' in data) || isValidStringList(data.verifiedFiguresTh, 12, 300))
+        && (!('verifiedFiguresMs' in data) || isValidStringList(data.verifiedFiguresMs, 12, 300))
+        && (!('verifiedFiguresJawi' in data) || isValidStringList(data.verifiedFiguresJawi, 12, 300))
+        && isValidStringList(data.sources, 15, 500)
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 2000))
+        && data.published is bool
+        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'body', 'type', 'targetRoute', 'published', 'createdByUid', 'createdAt'])
+        && data.keys().hasOnly(['title', 'body', 'type', 'targetRoute', 'relatedId', 'published', 'createdByUid', 'createdAt'])
+        && isValidTrilingual(data.title, 250)
+        && isValidTrilingual(data.body, 1000)
+        && data.type in ['announcement', 'emergency', 'event', 'event_reminder', 'finance', 'system']
+        && data.targetRoute in ['home', 'prayer', 'finance', 'history', 'announcements', 'calendar', 'members']
+        && (!('relatedId' in data) || (data.relatedId is string && data.relatedId.size() <= 128))
+        && data.published is bool
+        && data.createdByUid is string && isValidId(data.createdByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'actorEmail', 'action', 'collectionName', 'recordId', 'recordSummary', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorName', 'actorEmail', 'action', 'collectionName', 'recordId', 'recordSummary', 'previousValue', 'newValue', 'createdAt'])
+        && data.actorUid is string && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorEmail is string && data.actorEmail.size() >= 5 && data.actorEmail.size() <= 254
+        && data.action in ['create', 'update', 'delete', 'void', 'pin', 'grant_admin', 'revoke_admin', 'update_settings']
+        && data.collectionName is string && data.collectionName.size() >= 1 && data.collectionName.size() <= 64
+        && data.recordId is string && data.recordId.size() >= 1 && data.recordId.size() <= 128
+        && data.recordSummary is string && data.recordSummary.size() >= 1 && data.recordSummary.size() <= 300
+        && (!('previousValue' in data) || (data.previousValue is string && data.previousValue.size() <= 2000))
+        && (!('newValue' in data) || (data.newValue is string && data.newValue.size() <= 2000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll(['villageName', 'locationLabel', 'latitude', 'longitude', 'prayerMethod', 'timezone', 'fcmEnabled', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['villageName', 'locationLabel', 'latitude', 'longitude', 'prayerMethod', 'timezone', 'fcmEnabled', 'updatedByUid', 'updatedAt'])
+        && data.villageName is string && data.villageName.size() >= 1 && data.villageName.size() <= 120
+        && isValidTrilingual(data.locationLabel, 200)
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.prayerMethod is number && data.prayerMethod >= 0 && data.prayerMethod <= 99
+        && data.timezone is string && data.timezone.size() >= 3 && data.timezone.size() <= 64
+        && data.fcmEnabled is bool
+        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Match Blocks
+    // =========================================================================
+
+    // 1. Public Community Member Directory + Private Subcollection
+    match /users/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if resource.data.role in ['super_admin', 'admin', 'member'];
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (
+            isAdmin()
+            && (
+              (incoming().uid == request.auth.uid && incoming().role == 'admin' && incoming().category == 'admin')
+              || (incoming().role == 'member' && incoming().category in ['committee', 'pemuda', 'member'])
+            )
+          )
+          || (
+            isOwner(userId)
+            && incoming().uid == request.auth.uid
+            && incoming().role == 'member'
+            && incoming().category in ['member', 'pemuda']
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (
+            isAdmin()
+            && existing().role != 'super_admin'
+            && (
+              (incoming().role == existing().role && incoming().category in ['committee', 'pemuda', 'member'])
+              || (isOwner(userId) && incoming().role == 'admin' && incoming().category in ['admin', 'committee'])
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'category', 'role', 'position', 'responsibilities', 'bio', 'consentContact', 'publicContact', 'updatedAt'])
+          )
+          || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().category == existing().category
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'bio', 'consentContact', 'publicContact', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSuperAdmin() && isValidId(userId) && existing().role != 'super_admin';
+
+      // PII Isolation Subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'fcmToken', 'pushEnabled', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isSuperAdmin());
+      }
+    }
+
+    // 2. Authoritative Admin Role Grants (Super Admin Only)
+    match /admin_roles/{emailId} {
+      allow get: if isValidEmailId(emailId) && isVerifiedUser() && (
+        isAdmin() || request.auth.token.email == emailId
+      );
+      allow list: if isAdmin();
+
+      allow create: if isSuperAdmin()
+        && isValidEmailId(emailId)
+        && emailId != '68caisangma@gmail.com'
+        && isValidAdminRole(incoming(), emailId)
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().role == 'admin'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSuperAdmin()
+        && isValidEmailId(emailId)
+        && emailId != '68caisangma@gmail.com'
+        && isValidAdminRole(incoming(), emailId)
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().role == 'admin'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'grantedByUid', 'grantedByEmail', 'updatedAt']);
+
+      allow delete: if isSuperAdmin()
+        && isValidEmailId(emailId)
+        && emailId != '68caisangma@gmail.com';
+    }
+
+    // 3. Community Announcements
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'imageUrl', 'pinned', 'published', 'authorName', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // 4. Community Financial Transactions (Soft-void only, never permanently deleted)
+    match /financial_transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (existing().status in ['active', 'voided'] || isAdmin());
+      allow list: if resource.data.status in ['active', 'voided'] || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(transactionId)
+        && isValidFinancialTransaction(incoming())
+        && incoming().recordedByUid == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(transactionId)
+        && isValidFinancialTransaction(incoming())
+        && incoming().txCode == existing().txCode
+        && incoming().recordedByUid == existing().recordedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'type', 'category', 'description', 'amount', 'receiptUrl', 'status', 'voidReason', 'updatedAt']))
+          || (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'type', 'category', 'description', 'amount', 'receiptUrl', 'status', 'voidReason', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    // 5. Community Calendar Events
+    match /calendar_events/{eventId} {
+      allow get: if isValidId(eventId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(eventId)
+        && isValidCalendarEvent(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(eventId)
+        && isValidCalendarEvent(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'date', 'startTime', 'endTime', 'location', 'category', 'published', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // 6. Patani Historical Periods
+    match /historical_periods/{periodId} {
+      allow get: if isValidId(periodId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(periodId)
+        && isValidHistoricalPeriod(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(periodId)
+        && isValidHistoricalPeriod(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['order', 'slug', 'eraLabel', 'title', 'approxDate', 'summary', 'explanation', 'historiographyNote', 'keyEventsTh', 'keyEventsMs', 'keyEventsJawi', 'verifiedFiguresTh', 'verifiedFiguresMs', 'verifiedFiguresJawi', 'sources', 'imageUrl', 'published', 'updatedByUid', 'updatedAt']);
+
+      allow delete: if isSuperAdmin() && isValidId(periodId);
+    }
+
+    // 7. Community Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['published']);
+
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // 8. Immutable Audit Logs
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 9. App Settings (Super Admin write, public read for prayer location/method)
+    match /app_settings/{settingId} {
+      allow get: if settingId == 'community';
+      allow list: if false;
+
+      allow create: if isSuperAdmin()
+        && settingId == 'community'
+        && isValidAppSettings(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSuperAdmin()
+        && settingId == 'community'
+        && isValidAppSettings(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['villageName', 'locationLabel', 'latitude', 'longitude', 'prayerMethod', 'timezone', 'fcmEnabled', 'updatedByUid', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "SAHABAT KALUPAN",
+  "description": "Digital community management platform for Kalupan village and Pemuda — prayer times, transparent finances, announcements, shared calendar, member directory, and Patani history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

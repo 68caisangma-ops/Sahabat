@@ -1,0 +1,616 @@
+{
+  "entities": {
+    "TrilingualText": {
+      "title": "TrilingualText",
+      "description": "Multilingual string object containing Thai, Malay Rumi, and Malay Jawi translations.",
+      "type": "object",
+      "properties": {
+        "th": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 5000,
+          "description": "Thai translation"
+        },
+        "ms": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 5000,
+          "description": "Malay Rumi translation"
+        },
+        "jawi": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 5000,
+          "description": "Malay Jawi (Arabic script) translation"
+        }
+      },
+      "required": ["th", "ms", "jawi"]
+    },
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Publicly visible community directory profile (no private PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["super_admin", "admin", "committee", "pemuda", "member"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin", "member"]
+        },
+        "position": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "responsibilities": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "bio": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "consentContact": {
+          "type": "boolean"
+        },
+        "publicContact": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "category", "role", "consentContact", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII for a community member, readable only by owner or Admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "fcmToken": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "pushEnabled": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminRoleGrant": {
+      "title": "AdminRoleGrant",
+      "description": "Authoritative administrative role assignment keyed by normalized email.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "super_admin"]
+        },
+        "grantedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedByEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "grantedByUid", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Community announcement with trilingual title and body.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "content": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["general", "community", "meetings", "religious", "emergency", "pemuda"]
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "content", "category", "pinned", "published", "authorId", "authorName", "createdAt", "updatedAt"]
+    },
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "Transparent community financial ledger entry in THB.",
+      "type": "object",
+      "properties": {
+        "txCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["income", "expense"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["donation", "zakat_infak", "pemuda_fund", "event_expense", "maintenance", "welfare", "other"]
+        },
+        "description": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "recordedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "receiptUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "voided"]
+        },
+        "voidReason": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["txCode", "date", "type", "category", "description", "amount", "recordedByUid", "recordedByName", "status", "createdAt", "updatedAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Shared community calendar event with trilingual metadata.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "description": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "startTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "endTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "location": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["pemuda_meeting", "village_meeting", "religious", "volunteer", "community_project", "special"]
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "description", "date", "startTime", "endTime", "location", "category", "published", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "HistoricalPeriod": {
+      "title": "HistoricalPeriod",
+      "description": "Patani historical timeline period with verified historiography.",
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "number"
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "eraLabel": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "title": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "approxDate": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "summary": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "explanation": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "historiographyNote": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "keyEventsTh": {
+          "type": "array"
+        },
+        "keyEventsMs": {
+          "type": "array"
+        },
+        "keyEventsJawi": {
+          "type": "array"
+        },
+        "verifiedFiguresTh": {
+          "type": "array"
+        },
+        "verifiedFiguresMs": {
+          "type": "array"
+        },
+        "verifiedFiguresJawi": {
+          "type": "array"
+        },
+        "sources": {
+          "type": "array"
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["order", "slug", "eraLabel", "title", "approxDate", "summary", "explanation", "historiographyNote", "sources", "published", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Community-wide in-app and push notification record.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "body": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["announcement", "emergency", "event", "event_reminder", "finance", "system"]
+        },
+        "targetRoute": {
+          "type": "string",
+          "enum": ["home", "prayer", "finance", "history", "announcements", "calendar", "members"]
+        },
+        "relatedId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "body", "type", "targetRoute", "published", "createdByUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative audit trail record.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "actorEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "action": {
+          "type": "string",
+          "enum": ["create", "update", "delete", "void", "pin", "grant_admin", "revoke_admin", "update_settings"]
+        },
+        "collectionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "recordSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "previousValue": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "newValue": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["actorUid", "actorName", "actorEmail", "action", "collectionName", "recordId", "recordSummary", "createdAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Community prayer-time location, calculation method, and system configuration.",
+      "type": "object",
+      "properties": {
+        "villageName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "locationLabel": {
+          "type": "object",
+          "$ref": "#/entities/TrilingualText"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "prayerMethod": {
+          "type": "number"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64
+        },
+        "fcmEnabled": {
+          "type": "boolean"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["villageName", "locationLabel", "latitude", "longitude", "prayerMethod", "timezone", "fcmEnabled", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Publicly readable community directory profiles without private PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private PII and push subscription info restricted to owner and Admins."
+    },
+    "/admin_roles/{emailId}": {
+      "schema": { "$ref": "#/entities/AdminRoleGrant" },
+      "description": "Authoritative RBAC role assignments managed exclusively by Super Admin."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Community announcements with trilingual text and optional image URL."
+    },
+    "/financial_transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/FinancialTransaction" },
+      "description": "Community financial ledger in THB with soft-void audit retention."
+    },
+    "/calendar_events/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Shared community calendar events."
+    },
+    "/historical_periods/{periodId}": {
+      "schema": { "$ref": "#/entities/HistoricalPeriod" },
+      "description": "Verified Patani historical timeline periods."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Community notification feed."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable administrative audit logs."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global village prayer and notification settings."
+    }
+  }
+}
